@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭用太陽光発電量・投資回収年数計算機</title>
+<script src="https://cdn.tailwindcss.com">
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+</script>
+<style>
+  .input-label { @apply block text-xs font-medium text-gray-500 mb-1; }
+  .input-field { @apply w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-yellow-400 focus:border-transparent; }
+  .result-card { animation: fadeIn 0.4s ease; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  .bar-fill { transition: width 1s cubic-bezier(.4,0,.2,1); }
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-yellow-50 to-orange-50 text-gray-800">
+
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <!-- Header -->
+  <div class="bg-gradient-to-r from-yellow-500 to-orange-400 rounded-2xl shadow-lg p-6 mb-8 text-white">
+    <h1 class="text-2xl font-bold mb-1">☀️ 太陽光発電量・投資回収計算機</h1>
+    <p class="text-yellow-100 text-sm">屋根の条件を入力して、年間発電量・売電収入・初期費用回収年数を試算します</p>
+    <p class="text-yellow-200 text-xs mt-2">※ 簡易試算です。実際の値は設置環境・天候等により異なります。</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Input Column -->
+    <div class="space-y-4">
+      <!-- Location -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-base font-semibold text-gray-700 mb-4 flex items-center gap-2">
+          <span class="text-yellow-500">📍</span> 設置地域・日射量
+        </h2>
+        <div class="mb-3">
+          <label class="input-label" for="city">都市を選択</label>
+          <select id="city" onchange="onCityChange()" class="input-field" aria-label="都市を選択して平均日射量を自動設定">
+            <option value="tokyo">東京</option>
+            <option value="osaka">大阪</option>
+            <option value="sapporo">札幌</option>
+            <option value="fukuoka">福岡</option>
+            <option value="naha">那覇</option>
+            <option value="custom">カスタム入力</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="input-label" for="irradiance">年平均日射量（kWh/m²/日）</label>
+            <input id="irradiance" type="number" min="1" max="10" step="0.01" class="input-field" aria-label="年平均日射量を入力" oninput="calculate()">
+            <p class="text-xs text-gray-400 mt-0.5" id="city-note"></p>
+          </div>
+          <div>
+            <label class="input-label" for="tilt">設置角度（°）</label>
+            <input id="tilt" type="number" min="0" max="90" value="30" class="input-field" aria-label="パネル設置角度を度で入力" oninput="calculate()">
+            <p class="text-xs text-gray-400 mt-0.5">最適: 30〜35°</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel Specs -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-base font-semibold text-gray-700 mb-4 flex items-center gap-2">
+          <span class="text-yellow-500">⚡</span> パネルスペック
+        </h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="input-label" for="panel-count">パネル枚数</label>
+            <input id="panel-count" type="number" min="1" max="200" value="20" class="input-field" aria-label="パネル枚数を入力" oninput="calculate()">
+          </div>
+          <div>
+            <label class="input-label" for="panel-watt">1枚の出力（W）</label>
+            <input id="panel-watt" type="number" min="100" max="1000" value="400" class="input-field" aria-label="パネル1枚の出力をワットで入力" oninput="calculate()">
+          </div>
+          <div>
+            <label class="input-label" for="system-loss">システム損失率（%）</label>
+            <input id="system-loss" type="number" min="0" max="50" value="18" class="input-field" aria-label="システム損失率をパーセントで入力" oninput="calculate()">
+            <p class="text-xs text-gray-400 mt-0.5">パワコン損失等の合計</p>
+          </div>
+          <div>
+            <label class="input-label" for="self-consume-rate">自家消費率（%）</label>
+            <input id="self-consume-rate" type="number" min="0" max="100" value="30" class="input-field" aria-label="自家消費率をパーセントで入力" oninput="calculate()">
+            <p class="text-xs text-gray-400 mt-0.5">残りが売電</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Finance -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-base font-semibold text-gray-700 mb-4 flex items-center gap-2">
+          <span class="text-yellow-500">💰</span> 費用・料金設定
+        </h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="input-label" for="initial-cost">初期費用（万円）</label>
+            <input id="initial-cost" type="number" min="0" step="0.1" value="160" class="input-field" aria-label="初期費用を万円で入力" oninput="calculate()">
+          </div>
+          <div>
+            <label class="input-label" for="electricity-price">電気購入単価（円/kWh）</label>
+            <input id="electricity-price" type="number" min="1" step="0.1" value="31" class="input-field" aria-label="電気購入単価を入力" oninput="calculate()">
+          </div>
+          <div>
+            <label class="input-label" for="fit-price">FIT売電単価（円/kWh）</label>
+            <input id="fit-price" type="number" min="1" step="0.1" value="16" class="input-field" aria-label="FIT固定価格買取単価を入力" oninput="calculate()">
+            <p class="text-xs text-gray-400 mt-0.5">2024年度: 10kW未満16円</p>
+          </div>
+          <div>
+            <label class="input-label" for="maintenance-cost">年間維持費（万円）</label>
+            <input id="maintenance-cost" type="number" min="0" step="0.1" value="1" class="input-field" aria-label="年間維持費を万円で入力" oninput="calculate()">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results Column -->
+    <div class="space-y-4">
+      <!-- Key Results -->
+      <div id="results-area" class="space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h2 class="text-base font-semibold text-gray-700 mb-4 flex items-center gap-2">
+            <span class="text-yellow-500">📊</span> 計算結果
+          </h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-yellow-50 rounded-xl p-4 text-center">
+              <p class="text-xs text-yellow-600 font-medium mb-1">システム容量</p>
+              <p id="res-capacity" class="text-2xl font-bold text-yellow-700">-</p>
+              <p class="text-xs text-yellow-500">kW</p>
+            </div>
+            <div class="bg-orange-50 rounded-xl p-4 text-center">
+              <p class="text-xs text-orange-600 font-medium mb-1">年間発電量</p>
+              <p id="res-annual-gen" class="text-2xl font-bold text-orange-700">-</p>
+              <p class="text-xs text-orange-500">kWh/年</p>
+            </div>
+            <div class="bg-green-50 rounded-xl p-4 text-center">
+              <p class="text-xs text-green-600 font-medium mb-1">自家消費節約額</p>
+              <p id="res-save" class="text-2xl font-bold text-green-700">-</p>
+              <p class="text-xs text-green-500">万円/年</p>
+            </div>
+            <div class="bg-blue-50 rounded-xl p-4 text-center">
+              <p class="text-xs text-blue-600 font-medium mb-1">売電収入</p>
+              <p id="res-sell" class="text-2xl font-bold text-blue-700">-</p>
+              <p class="text-xs text-blue-500">万円/年</p>
+            </div>
+            <div class="col-span-2 bg-indigo-50 rounded-xl p-4 text-center">
+              <p class="text-xs text-indigo-600 font-medium mb-1">年間効果合計（節約＋売電－維持費）</p>
+              <p id="res-total-benefit" class="text-3xl font-bold text-indigo-700">-</p>
+              <p class="text-xs text-indigo-500">万円/年</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payback Chart -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h2 class="text-base font-semibold text-gray-700 mb-1 flex items-center gap-2">
+            <span class="text-yellow-500">📈</span> 投資回収グラフ
+          </h2>
+          <div id="payback-info" class="mb-4"></div>
+          <canvas id="payback-canvas" width="380" height="200" class="w-full rounded-lg" aria-label="投資回収年数グラフ"></canvas>
+          <div class="mt-3 flex gap-4 text-xs text-gray-500">
+            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-red-400 rounded-sm"></div>累積コスト</div>
+            <div class="flex items-center gap-1"><div class="w-3 h-3 bg-green-400 rounded-sm"></div>累積便益</div>
+            <div class="flex items-center gap-1"><div class="w-3 h-2 border-2 border-dashed border-gray-400 rounded-sm"></div>回収ライン</div>
+          </div>
+        </div>
+
+        <!-- Monthly Estimate -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h2 class="text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
+            <span class="text-yellow-500">📅</span> 月別発電量目安
+          </h2>
+          <div id="monthly-bars" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // 都市別年平均日射量（NEDO日射量データベースより参考値 kWh/m²/day）
+  const CITY_DATA = {
+    tokyo:   { label:'東京', irradiance: 3.86, note: '東京・水平面 年平均 3.86 kWh/m²/日' },
+    osaka:   { label:'大阪', irradiance: 3.93, note: '大阪・水平面 年平均 3.93 kWh/m²/日' },
+    sapporo: { label:'札幌', irradiance: 3.37, note: '札幌・水平面 年平均 3.37 kWh/m²/日' },
+    fukuoka: { label:'福岡', irradiance: 3.73, note: '福岡・水平面 年平均 3.73 kWh/m²/日' },
+    naha:    { label:'那覇', irradiance: 4.01, note: '那覇・水平面 年平均 4.01 kWh/m²/日' },
+    custom:  { label:'カスタム', irradiance: 3.86, note: '任意の値を入力してください' },
+  };
+
+  // 月別日射量係数（12ヶ月の相対値、年間平均=1として）
+  const MONTHLY_FACTORS = {
+    tokyo:   [0.72,0.81,0.97,1.03,1.02,0.88,0.97,1.14,0.94,0.94,0.80,0.76],
+    osaka:   [0.74,0.82,0.98,1.04,1.02,0.87,0.99,1.13,0.93,0.95,0.81,0.76],
+    sapporo: [0.54,0.72,0.95,1.12,1.20,1.08,1.08,1.14,0.97,0.78,0.56,0.45],
+    fukuoka: [0.72,0.80,0.95,1.05,1.05,0.88,1.02,1.15,0.95,0.96,0.80,0.73],
+    naha:    [0.78,0.78,0.90,0.97,1.01,0.95,1.09,1.16,1.05,0.98,0.85,0.78],
+    custom:  [0.72,0.81,0.97,1.03,1.02,0.88,0.97,1.14,0.94,0.94,0.80,0.76],
+  };
+
+  const MONTHS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+
+  let currentCity = 'tokyo';
+
+  window.onCityChange = function() {
+    const city = document.getElementById('city').value;
+    currentCity = city;
+    const data = CITY_DATA[city];
+    if (city !== 'custom') {
+      document.getElementById('irradiance').value = data.irradiance;
+    }
+    document.getElementById('city-note').textContent = data.note;
+    calculate();
+  };
+
+  // 傾斜角による日射量補正係数（簡易モデル）
+  function tiltFactor(tiltDeg) {
+    // 水平面を1として、最適傾斜(30°)が約1.1、90°で約0.7
+    const t = tiltDeg * Math.PI / 180;
+    return 1 + 0.2 * Math.sin(2 * t) * 0.55;
+  }
+
+  window.calculate = function() {
+    const irradiance = parseFloat(document.getElementById('irradiance').value) || 3.86;
+    const tilt = parseFloat(document.getElementById('tilt').value) || 30;
+    const panelCount = parseInt(document.getElementById('panel-count').value) || 20;
+    const panelWatt = parseFloat(document.getElementById('panel-watt').value) || 400;
+    const systemLoss = parseFloat(document.getElementById('system-loss').value) / 100 || 0.18;
+    const selfConsumeRate = parseFloat(document.getElementById('self-consume-rate').value) / 100 || 0.3;
+    const initialCostMan = parseFloat(document.getElementById('initial-cost').value) || 160;
+    const electricityPrice = parseFloat(document.getElementById('electricity-price').value) || 31;
+    const fitPrice = parseFloat(document.getElementById('fit-price').value) || 16;
+    const maintenanceCostMan = parseFloat(document.getElementById('maintenance-cost').value) || 1;
+
+    // System capacity
+    const capacityKW = (panelCount * panelWatt) / 1000;
+
+    // Annual generation (kWh)
+    // = irradiance * tiltFactor * 365 * capacityKW * (1 - systemLoss)
+    const tf = tiltFactor(tilt);
+    const annualGen = irradiance * tf * 365 * capacityKW * (1 - systemLoss);
+
+    // Benefits
+    const selfConsumeKWh = annualGen * selfConsumeRate;
+    const sellKWh = annualGen * (1 - selfConsumeRate);
+    const savingYen = selfConsumeKWh * electricityPrice;
+    const sellYen = sellKWh * fitPrice;
+    const totalBenefit = savingYen + sellYen - maintenanceCostMan * 10000;
+    const initialCostYen = initialCostMan * 10000;
+
+    // Results
+    document.getElementById('res-capacity').textContent = capacityKW.toFixed(2);
+    document.getElementById('res-annual-gen').textContent = Math.round(annualGen).toLocaleString();
+    document.getElementById('res-save').textContent = (savingYen / 10000).toFixed(1);
+    document.getElementById('res-sell').textContent = (sellYen / 10000).toFixed(1);
+    document.getElementById('res-total-benefit').textContent = totalBenefit > 0 ? '+' + (totalBenefit / 10000).toFixed(1) : (totalBenefit / 10000).toFixed(1);
+
+    // Payback years
+    const paybackYears = totalBenefit > 0 ? initialCostYen / totalBenefit : null;
+    const paybackEl = document.getElementById('payback-info');
+    if (paybackYears !== null) {
+      const color = paybackYears <= 10 ? 'text-green-600' : paybackYears <= 15 ? 'text-yellow-600' : 'text-red-600';
+      const badge = paybackYears <= 10 ? '✅ 優良' : paybackYears <= 15 ? '⚠️ 要検討' : '❌ 長期';
+      paybackEl.innerHTML = `<div class="flex items-center gap-3">
+        <span class="text-3xl font-bold ${color}">${paybackYears.toFixed(1)}年</span>
+        <div>
+          <span class="text-sm font-semibold text-gray-600">で初期費用を回収 ${badge}</span>
+          <p class="text-xs text-gray-400">初期費用: ${initialCostMan}万円 ÷ 年間効果: ${(totalBenefit/10000).toFixed(1)}万円/年</p>
+        </div>
+      </div>`;
+    } else {
+      paybackEl.innerHTML = `<p class="text-red-500 text-sm">年間効果がマイナスのため回収できません。設定を見直してください。</p>`;
+    }
+
+    // Payback graph
+    drawPaybackGraph(initialCostYen, totalBenefit, paybackYears);
+
+    // Monthly bars
+    renderMonthlyBars(irradiance, tf, capacityKW, systemLoss);
+  };
+
+  function drawPaybackGraph(initialCostYen, annualBenefitYen, paybackYears) {
+    const canvas = document.getElementById('payback-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const PAD = { top:20, right:20, bottom:35, left:55 };
+    const graphW = W - PAD.left - PAD.right;
+    const graphH = H - PAD.top - PAD.bottom;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const years = 25;
+    const costPoints = [];
+    const benefitPoints = [];
+    for (let y = 0; y <= years; y++) {
+      costPoints.push(initialCostYen);
+      benefitPoints.push(annualBenefitYen > 0 ? Math.min(annualBenefitYen * y, initialCostYen * 2) : 0);
+    }
+    const maxVal = Math.max(...costPoints, ...benefitPoints, initialCostYen * 1.5);
+
+    function toX(y) { return PAD.left + (y / years) * graphW; }
+    function toY(v) { return PAD.top + graphH - (v / maxVal) * graphH; }
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 5; i++) {
+      const y = PAD.top + (i / 5) * graphH;
+      ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + graphW, y); ctx.stroke();
+      const val = (maxVal * (5-i) / 5 / 10000).toFixed(0);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(val + '万', PAD.left - 4, y + 3);
+    }
+    // X labels
+    for (let y = 0; y <= years; y += 5) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.fillText(y + '年', toX(y), PAD.top + graphH + 18);
+    }
+
+    // Cost line (flat = initial investment)
+    ctx.beginPath();
+    ctx.strokeStyle = '#f87171';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([]);
+    ctx.moveTo(toX(0), toY(initialCostYen));
+    ctx.lineTo(toX(years), toY(initialCostYen));
+    ctx.stroke();
+
+    // Benefit cumulative line
+    if (annualBenefitYen > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2.5;
+      benefitPoints.forEach((v, i) => {
+        const x = toX(i), y = toY(v);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Payback vertical line
+      if (paybackYears && paybackYears <= years) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.moveTo(toX(paybackYears), PAD.top);
+        ctx.lineTo(toX(paybackYears), PAD.top + graphH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#6366f1';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('↑' + paybackYears.toFixed(1) + '年', toX(paybackYears), PAD.top - 5);
+      }
+    }
+
+    // Axes
+    ctx.beginPath();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    ctx.moveTo(PAD.left, PAD.top);
+    ctx.lineTo(PAD.left, PAD.top + graphH);
+    ctx.lineTo(PAD.left + graphW, PAD.top + graphH);
+    ctx.stroke();
+  }
+
+  function renderMonthlyBars(irradiance, tf, capacityKW, systemLoss) {
+    const city = document.getElementById('city').value;
+    const factors = MONTHLY_FACTORS[city] || MONTHLY_FACTORS['tokyo'];
+    const monthly = factors.map(f => irradiance * f * tf * 30.44 * capacityKW * (1 - systemLoss));
+    const maxMonthly = Math.max(...monthly);
+    document.getElementById('monthly-bars').innerHTML = MONTHS.map((m, i) => {
+      const val = monthly[i];
+      const pct = (val / maxMonthly * 100);
+      const color = pct >= 90 ? 'bg-yellow-400' : pct >= 70 ? 'bg-orange-300' : 'bg-orange-200';
+      return `<div class="flex items-center gap-2 text-xs">
+        <span class="w-8 text-right text-gray-500 flex-shrink-0">${m}</span>
+        <div class="flex-1 h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full ${color} bar-fill rounded-full" style="width:${pct}%"></div>
+        </div>
+        <span class="w-16 text-right text-gray-600 flex-shrink-0">${Math.round(val).toLocaleString()} kWh</span>
+      </div>`;
+    }).join('');
+  }
+
+  // Init
+  document.getElementById('irradiance').value = CITY_DATA['tokyo'].irradiance;
+  document.getElementById('city-note').textContent = CITY_DATA['tokyo'].note;
+  calculate();
+})();
+</script>
+</body>
+</html>
